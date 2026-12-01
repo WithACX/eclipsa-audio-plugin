@@ -17,6 +17,8 @@ project:
 # not in those defaults, so without this they would ride along in an
 # upstream-bound PR to google/eclipsa-audio-plugin.
 scm:
+  fork: true
+  upstream: google/eclipsa-audio-plugin
   internal_paths:
     - .github/workflows/acx-dev-ci.yml
 
