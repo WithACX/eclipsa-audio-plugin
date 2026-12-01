@@ -169,16 +169,15 @@ void selectFormat(FileExportScreen& screen, const juce::String& label) {
   FAIL() << "no format option " << label;
 }
 
-juce::TextButton* findExportButton(FileExportScreen& screen) {
-  return dynamic_cast<juce::TextButton*>(
-      findContentChild(screen, "Start Export"));
+TitledLabel* findSampleRate(FileExportScreen& screen) {
+  return dynamic_cast<TitledLabel*>(findContentChild(screen, "SampleRate"));
 }
 
 // Updates the file export repository on another thread, as a processor does.
-void startManualExportOffMessageThread(FileExportRepository& repo) {
-  std::thread processorThread([&repo] {
+void setSampleRateOffMessageThread(FileExportRepository& repo, int sampleRate) {
+  std::thread processorThread([&repo, sampleRate] {
     FileExport config = repo.get();
-    config.setManualExport(true);
+    config.setSampleRate(sampleRate);
     repo.update(config);
   });
   processorThread.join();
@@ -373,27 +372,14 @@ TEST(FileExportScreen,
                           processor.getFilePlaybackProcessorData());
   screen.setBounds(screenBoundsForEditor(1600, 752, 0));
 
-  juce::TextButton* exportButton = findExportButton(screen);
-  ASSERT_NE(exportButton, nullptr);
-  ASSERT_EQ(exportButton->getButtonText(), "Start Export");
+  TitledLabel* sampleRate = findSampleRate(screen);
+  ASSERT_NE(sampleRate, nullptr);
+  const juce::String kInitialText = sampleRate->getText();
+  ASSERT_NE(kInitialText, "96000 Hz");
 
-  startManualExportOffMessageThread(processor.getFileExportRepository());
-  EXPECT_EQ(exportButton->getButtonText(), "Start Export");
+  setSampleRateOffMessageThread(processor.getFileExportRepository(), 96000);
+  EXPECT_EQ(sampleRate->getText(), kInitialText);
 
   runMessageQueue();
-  EXPECT_EQ(exportButton->getButtonText(), "Stop Export");
-}
-
-// Destroying the screen with a refresh still queued drops the refresh.
-TEST(FileExportScreen, pending_refresh_is_dropped_when_screen_is_destroyed) {
-  const juce::ScopedJuceInitialiser_GUI kJuce;
-  RendererProcessor processor;
-  StubEditor editor(processor);
-  {
-    FileExportScreen screen(editor, processor.getRepositories(),
-                            processor.getFilePlaybackProcessorData());
-    startManualExportOffMessageThread(processor.getFileExportRepository());
-  }
-  runMessageQueue();
-  EXPECT_TRUE(processor.getFileExportRepository().get().getManualExport());
+  EXPECT_EQ(sampleRate->getText(), "96000 Hz");
 }

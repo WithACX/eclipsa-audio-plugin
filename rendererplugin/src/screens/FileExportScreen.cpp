@@ -68,11 +68,11 @@ FileExportScreen::FileExportScreen(MainEditor& editor,
       startTimeFormat_(TimeFormat::HoursMinutesSeconds),
       endTimeFormat_(TimeFormat::HoursMinutesSeconds),
       filePlaybackRepository_(&repos.playbackRepo_),
+      listenerRelay_(&repos.fileExportScreenRelay_),
       fileExportTreeType_(repos.fioRepo_.getTree().getType()) {
-  // Setup listeners to know when to redraw the screen
-  aeRepository_->registerListener(this);
-  mpRepository_->registerListener(this);
-  repository_->registerListener(this);
+  // Listen through the processor's relay so destruction cannot race a
+  // callback running on a processor thread.
+  listenerRelay_->setTarget(this);
 
   // Initialize timing information from host
   updateTimingInfoFromHost();
@@ -151,8 +151,9 @@ FileExportScreen::FileExportScreen(MainEditor& editor,
   videoSourceErrorLabel_.setMinimumHorizontalScale(1.0f);
   content_.addAndMakeVisible(videoSourceErrorLabel_);
 
-  // Named so tests can find the mux video section among the screen's controls.
+  // Named so tests can find these among the screen's controls.
   mixPresentations_.setName("MixPresentations");
+  sampleRate_.setName("SampleRate");
   muxVideoToggle_.setName("MuxVideoToggle");
   videoSource_.setName("VideoSource");
   browseVideoSourceButton_.setName("BrowseVideoSourceBtn");
@@ -636,10 +637,9 @@ FileExportScreen::FileExportScreen(MainEditor& editor,
 }
 
 FileExportScreen::~FileExportScreen() {
+  // First, so no callback reaches members while they are destroyed.
+  listenerRelay_->clearTarget(this);
   setLookAndFeel(nullptr);
-  aeRepository_->deregisterListener(this);
-  mpRepository_->deregisterListener(this);
-  repository_->deregisterListener(this);
 }
 
 void FileExportScreen::resized() { updateLayout(); }

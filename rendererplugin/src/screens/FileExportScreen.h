@@ -32,6 +32,7 @@
 #include "data_repository/implementation/AudioElementRepository.h"
 #include "data_repository/implementation/FileExportRepository.h"
 #include "data_repository/implementation/MixPresentationRepository.h"
+#include "data_repository/repository_base/RepositoryListenerRelay.h"
 #include "data_structures/src/FileExport.h"
 
 // Time format options for export start/end times
@@ -118,6 +119,7 @@ class FileExportScreen : public juce::Component,
   AudioElementRepository* aeRepository_;
   MixPresentationRepository* mpRepository_;
   FilePlaybackRepository* filePlaybackRepository_;
+  RepositoryListenerRelay* listenerRelay_;
   const juce::Identifier fileExportTreeType_;
   std::atomic<bool> fileExportRefreshPending_{false};
   std::atomic<bool> componentsRefreshPending_{false};
