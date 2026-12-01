@@ -67,7 +67,8 @@ FileExportScreen::FileExportScreen(MainEditor& editor,
       mpRepository_(&repos.mpRepo_),
       startTimeFormat_(TimeFormat::HoursMinutesSeconds),
       endTimeFormat_(TimeFormat::HoursMinutesSeconds),
-      filePlaybackRepository_(&repos.playbackRepo_) {
+      filePlaybackRepository_(&repos.playbackRepo_),
+      fileExportTreeType_(repos.fioRepo_.getTree().getType()) {
   // Setup listeners to know when to redraw the screen
   aeRepository_->registerListener(this);
   mpRepository_->registerListener(this);
@@ -643,7 +644,26 @@ FileExportScreen::~FileExportScreen() {
 
 void FileExportScreen::resized() { updateLayout(); }
 
-void FileExportScreen::handleAsyncUpdate() { updateLayout(); }
+void FileExportScreen::handleAsyncUpdate() {
+  // Cleared before refreshing so a change made during the refresh schedules
+  // another pass.
+  if (fileExportRefreshPending_.exchange(false)) {
+    refreshFileExportComponents();
+  }
+  if (componentsRefreshPending_.exchange(false)) {
+    refreshComponents();
+  }
+  updateLayout();
+}
+
+void FileExportScreen::scheduleRefresh(const juce::ValueTree& changedTree) {
+  if (changedTree.getType() == fileExportTreeType_) {
+    fileExportRefreshPending_ = true;
+  } else {
+    componentsRefreshPending_ = true;
+  }
+  triggerAsyncUpdate();
+}
 
 void FileExportScreen::updateLayout() {
   auto bounds = getLocalBounds();
@@ -1095,41 +1115,24 @@ void FileExportScreen::configureCustomCodecParameter(AudioCodec format) {
 
 void FileExportScreen::valueTreeRedirected(
     juce::ValueTree& treeWhichHasBeenChanged) {
-  if (treeWhichHasBeenChanged.getType() == repository_->getTree().getType()) {
-    refreshFileExportComponents();
-  } else {
-    refreshComponents();
-  }
+  scheduleRefresh(treeWhichHasBeenChanged);
 }
 
 void FileExportScreen::valueTreePropertyChanged(
     juce::ValueTree& treeWhosePropertyHasChanged,
     const juce::Identifier& property) {
-  if (treeWhosePropertyHasChanged.getType() ==
-      repository_->getTree().getType()) {
-    refreshFileExportComponents();
-  } else {
-    refreshComponents();
-  }
+  scheduleRefresh(treeWhosePropertyHasChanged);
 }
 
 void FileExportScreen::valueTreeChildAdded(
     juce::ValueTree& parentTree, juce::ValueTree& childWhichHasBeenAdded) {
-  if (childWhichHasBeenAdded.getType() == repository_->getTree().getType()) {
-    refreshFileExportComponents();
-  } else {
-    refreshComponents();
-  }
+  scheduleRefresh(childWhichHasBeenAdded);
 }
 
 void FileExportScreen::valueTreeChildRemoved(
     juce::ValueTree& parentTree, juce::ValueTree& childWhichHasBeenRemoved,
     int indexFromWhichChildWasRemoved) {
-  if (childWhichHasBeenRemoved.getType() == repository_->getTree().getType()) {
-    refreshFileExportComponents();
-  } else {
-    refreshComponents();
-  }
+  scheduleRefresh(childWhichHasBeenRemoved);
 }
 
 void FileExportScreen::refreshFileExportComponents() {
@@ -1169,10 +1172,6 @@ void FileExportScreen::refreshFileExportComponents() {
     exportButton_.setColour(juce::TextButton::textColourOffId,
                             EclipsaColours::green);
   }
-
-  // Listeners can fire off the message thread (processors update this
-  // repository), so the layout change is deferred to the message thread.
-  triggerAsyncUpdate();
 }
 
 void FileExportScreen::updateMuxVideoAvailability(

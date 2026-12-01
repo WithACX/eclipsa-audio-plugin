@@ -16,11 +16,34 @@
 
 #include <gtest/gtest.h>
 
+#include <thread>
+
 #include "../src/RendererProcessor.h"
 #include "components/src/EclipsaColours.h"
 #include "components/src/EclipsaLookAndFeel.h"
 
+#if JUCE_MAC
+#include <CoreFoundation/CoreFoundation.h>
+#else
+namespace juce::detail {
+// Defined in juce_events for Windows and Linux; JUCE declares it the same way
+// where it pumps the queue itself.
+bool dispatchNextMessageOnSystemQueue(bool returnIfNoPendingMessages);
+}  // namespace juce::detail
+#endif
+
 namespace {
+
+// Delivers the messages posted to this thread's queue. The test binary has
+// no running message loop and no runDispatchLoopUntil.
+void runMessageQueue() {
+#if JUCE_MAC
+  CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.1, false);
+#else
+  while (juce::detail::dispatchNextMessageOnSystemQueue(true)) {
+  }
+#endif
+}
 
 class StubEditor : public MainEditor {
  public:
@@ -144,6 +167,21 @@ void selectFormat(FileExportScreen& screen, const juce::String& label) {
     }
   }
   FAIL() << "no format option " << label;
+}
+
+juce::TextButton* findExportButton(FileExportScreen& screen) {
+  return dynamic_cast<juce::TextButton*>(
+      findContentChild(screen, "Start Export"));
+}
+
+// Updates the file export repository on another thread, as a processor does.
+void startManualExportOffMessageThread(FileExportRepository& repo) {
+  std::thread processorThread([&repo] {
+    FileExport config = repo.get();
+    config.setManualExport(true);
+    repo.update(config);
+  });
+  processorThread.join();
 }
 
 }  // namespace
@@ -322,4 +360,40 @@ TEST(FileExportScreen, error_messages_are_12_point_roboto) {
     ++errorLabels;
   }
   EXPECT_EQ(errorLabels, 7);
+}
+
+// A repository change on a processor thread leaves the screen's Components
+// alone until the message thread delivers the refresh.
+TEST(FileExportScreen,
+     off_thread_repository_change_refreshes_on_message_thread) {
+  const juce::ScopedJuceInitialiser_GUI kJuce;
+  RendererProcessor processor;
+  StubEditor editor(processor);
+  FileExportScreen screen(editor, processor.getRepositories(),
+                          processor.getFilePlaybackProcessorData());
+  screen.setBounds(screenBoundsForEditor(1600, 752, 0));
+
+  juce::TextButton* exportButton = findExportButton(screen);
+  ASSERT_NE(exportButton, nullptr);
+  ASSERT_EQ(exportButton->getButtonText(), "Start Export");
+
+  startManualExportOffMessageThread(processor.getFileExportRepository());
+  EXPECT_EQ(exportButton->getButtonText(), "Start Export");
+
+  runMessageQueue();
+  EXPECT_EQ(exportButton->getButtonText(), "Stop Export");
+}
+
+// Destroying the screen with a refresh still queued drops the refresh.
+TEST(FileExportScreen, pending_refresh_is_dropped_when_screen_is_destroyed) {
+  const juce::ScopedJuceInitialiser_GUI kJuce;
+  RendererProcessor processor;
+  StubEditor editor(processor);
+  {
+    FileExportScreen screen(editor, processor.getRepositories(),
+                            processor.getFilePlaybackProcessorData());
+    startManualExportOffMessageThread(processor.getFileExportRepository());
+  }
+  runMessageQueue();
+  EXPECT_TRUE(processor.getFileExportRepository().get().getManualExport());
 }
