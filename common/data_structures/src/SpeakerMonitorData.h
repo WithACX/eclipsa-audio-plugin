@@ -25,6 +25,8 @@ struct SpeakerMonitorData {
     binauralLoudness.update({-300.f, -300.f});
   }
   std::atomic_bool resetStats;
+  // Kept here, not in the banner, so a dismissal survives the editor closing.
+  std::atomic_bool loudnessWarningDismissed{false};
   RealtimeDataType<MeasureEBU128::LoudnessStats> loudnessEBU128;
   RealtimeDataType<std::vector<float>> playbackLoudness;
   RealtimeDataType<std::array<float, 2>> binauralLoudness;

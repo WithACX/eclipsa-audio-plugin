@@ -28,7 +28,7 @@
 
 // Warns under the YouTube export profile while the displayed integrated
 // loudness is above YouTube's -14 LUFS normalization target. Dismissal lasts
-// until the condition clears and recurs; it is not persisted.
+// until the condition clears and recurs, including across editor reopening.
 class LoudnessWarningBanner : public WarningBannerBase, private juce::Timer {
  public:
   LoudnessWarningBanner(SpeakerMonitorData& data,
@@ -41,7 +41,8 @@ class LoudnessWarningBanner : public WarningBannerBase, private juce::Timer {
           });
         }) {
     wasWarning_ = currentCondition();
-    setVisible(wasWarning_);
+    if (!wasWarning_) data_.loudnessWarningDismissed = false;
+    setVisible(wasWarning_ && !data_.loudnessWarningDismissed.load());
     startTimerHz(1);
   }
 
@@ -69,6 +70,8 @@ class LoudnessWarningBanner : public WarningBannerBase, private juce::Timer {
  protected:
   juce::String getMessageText() const override { return messageText(); }
 
+  void onDismiss() override { data_.loudnessWarningDismissed = true; }
+
  private:
   bool currentCondition() const {
     const ExportProfile profile =
@@ -83,6 +86,7 @@ class LoudnessWarningBanner : public WarningBannerBase, private juce::Timer {
 
   void evaluate() {
     const bool isWarning = currentCondition();
+    if (!isWarning) data_.loudnessWarningDismissed = false;
     const bool visible = nextVisibility(wasWarning_, isWarning, isVisible());
     wasWarning_ = isWarning;
     if (visible != isVisible()) {
