@@ -67,3 +67,25 @@ TEST_F(MixMonitorExportProfileTest, layout_change_resets_stats) {
   EXPECT_TRUE(data_.resetStats.load());
   EXPECT_FLOAT_EQ(integrated(), 0.0f);
 }
+
+// A stats reset clears a loudness warning dismissal, so a recurrence shows it.
+TEST_F(MixMonitorExportProfileTest, stats_reset_clears_warning_dismissal) {
+  data_.loudnessWarningDismissed = true;
+  proc_.prepareToPlay(48000.0, 512);
+  EXPECT_FALSE(data_.loudnessWarningDismissed.load());
+
+  data_.loudnessWarningDismissed = true;
+  RoomSetup setup = repo_.get();
+  setup.setSpeakerLayout(speakerLayoutConfigurationOptions[2]);
+  repo_.update(setup);
+  EXPECT_FALSE(data_.loudnessWarningDismissed.load());
+}
+
+// Switching only the export profile keeps a loudness warning dismissal.
+TEST_F(MixMonitorExportProfileTest, profile_change_keeps_warning_dismissal) {
+  data_.loudnessWarningDismissed = true;
+  RoomSetup setup = repo_.get();
+  setup.setExportProfile(ExportProfile::kOpen);
+  repo_.update(setup);
+  EXPECT_TRUE(data_.loudnessWarningDismissed.load());
+}
