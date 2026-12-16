@@ -220,11 +220,17 @@ git show-ref --verify --quiet "refs/heads/$BRANCH" \
 
 # Locate the installed pre-push guard now, BEFORE creating any branch, so a
 # missing guard aborts cleanly with nothing to unwind. Honor core.hooksPath
-# (an existing hooks manager), then the tracked and legacy hook paths.
+# (an existing hooks manager), then the tracked and legacy hook paths. The guard
+# script itself comes first: where pre-push is a shim chaining a Git LFS hook,
+# the shim would also run `git lfs pre-push` against the upstream, so a shim
+# (it carries the acx-hook-chain tag) is never taken as the guard.
 GUARD=""
 HOOKS_PATH="$(git config --get core.hooksPath || true)"
-for cand in "${HOOKS_PATH:+$HOOKS_PATH/pre-push}" ".a-cx/hooks/pre-push" ".git/hooks/pre-push"; do
-  [ -n "$cand" ] && [ -f "$cand" ] && { GUARD="$cand"; break; }
+for cand in "${HOOKS_PATH:+$HOOKS_PATH/check_upstream_leak.py}" ".a-cx/hooks/check_upstream_leak.py" \
+            "${HOOKS_PATH:+$HOOKS_PATH/pre-push}" ".a-cx/hooks/pre-push" ".git/hooks/pre-push"; do
+  [ -n "$cand" ] && [ -f "$cand" ] || continue
+  grep -q 'acx-hook-chain' "$cand" 2>/dev/null && continue
+  GUARD="$cand"; break
 done
 if [ "$DRY_RUN" -eq 0 ] && [ -z "$GUARD" ]; then
   die "pre-push guard not found (run /setup-repo) -- refusing to open an upstream PR without the leak guard"
@@ -251,10 +257,12 @@ fi
 # Locate the classify tool for the config-only exclusion. It reuses the
 # leak guard's shared matcher: prefer the tracked .a-cx/bin copy (external forks),
 # then the installed guard itself (detached repos keep check_upstream_leak.py at
-# core.hooksPath/pre-push). Absent -> exclusion is skipped with a warning (the
-# pre-push guard still backstops), never a silent leak.
+# core.hooksPath/pre-push, or core.hooksPath/check_upstream_leak.py behind a
+# chaining shim). Absent -> exclusion is skipped with a warning (the pre-push
+# guard still backstops), never a silent leak.
 CLASSIFY_TOOL=""
-for cand in ".a-cx/bin/check_upstream_leak.py" "${HOOKS_PATH:+$HOOKS_PATH/pre-push}" ".a-cx/hooks/pre-push"; do
+for cand in ".a-cx/bin/check_upstream_leak.py" "${HOOKS_PATH:+$HOOKS_PATH/check_upstream_leak.py}" \
+            ".a-cx/hooks/check_upstream_leak.py" "${HOOKS_PATH:+$HOOKS_PATH/pre-push}" ".a-cx/hooks/pre-push"; do
   [ -n "$cand" ] && [ -f "$cand" ] && { CLASSIFY_TOOL="$cand"; break; }
 done
 

@@ -30,9 +30,10 @@ rather than growing a second path list each.
 
 Install: copied into a dev repo at `.a-cx/hooks/pre-push` with
 `git config core.hooksPath .a-cx/hooks`, so the guard is versioned and travels
-with the repo (never left untracked in `.git/hooks/`). Setting core.hooksPath
-supersedes any `.git/hooks/pre-push`; the default paths below preserve the
-original fork guard coverage, so nothing is lost by the switch.
+with the repo (never left untracked in `.git/hooks/`). When `.git/hooks/` holds
+hooks of its own (Git LFS), setup-repo's `install_hooks.py` copies the guard to
+`.a-cx/hooks/check_upstream_leak.py` instead, behind a `pre-push` shim that runs
+it and then the chained hook, so setting core.hooksPath switches nothing off.
 
 Bypassable client-side (`--no-verify`, CI, the GitHub merge UI); a server-side
 check is the real enforcement boundary. It is a path filter, not a secrets

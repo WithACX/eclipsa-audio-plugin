@@ -1,0 +1,10 @@
+#!/bin/sh
+# post-commit -- acx-hook-chain: runs A-CX's post-commit step, then this repository's own post-commit hook,
+# which core.hooksPath .a-cx/hooks would otherwise switch off.
+# Installed by /setup-repo (install_hooks.py); re-run /setup-repo update to refresh.
+hook_dir=$(cd "$(dirname "$0")" && pwd)
+if [ -f "$hook_dir/post-commit-reminder" ]; then
+  "$hook_dir/post-commit-reminder" "$@" || true
+fi
+command -v git-lfs >/dev/null 2>&1 || { printf >&2 "\n%s\n\n" "This repository is configured for Git LFS but 'git-lfs' was not found on your path. If you no longer wish to use Git LFS, remove this hook by deleting the 'post-commit' file in .a-cx/hooks."; exit 2; }
+git lfs post-commit "$@"
