@@ -75,9 +75,10 @@ import sys
 from typing import Any, Dict, List, Optional, Tuple
 
 # Tier ordering, low to high. A tier's index is its rank; "below its class tier"
-# means a strictly lower rank. Tier NAMES come from the routing map's `aliases`
-# block; this ordering is the only routing fact this script hardcodes, because it
-# is a property of the tier vocabulary itself and not an assignment.
+# means a strictly lower rank. Tier NAMES come from the routing map's
+# `platforms.claude.tiers`; this ordering is the only routing fact this script
+# hardcodes, because it is a property of the tier vocabulary itself and not an
+# assignment.
 TIER_RANK = {"fast": 0, "balanced": 1, "reasoning": 2}
 
 SCHEMA = "schema"
@@ -477,14 +478,16 @@ class RoutingPolicy:
 
     def __init__(self, data: Dict[str, Any], origin: str) -> None:
         self.origin = origin
-        self.aliases = _require_mapping(data, "aliases", origin)
+        platforms = _require_mapping(data, "platforms", origin)
+        claude = _require_mapping(platforms, "claude", origin + ": platforms")
+        self.tiers = _require_mapping(claude, "tiers", origin + ": platforms.claude")
         self.phases = _require_mapping(data, "phases", origin)
         self.task_classes = _require_mapping(data, "task_classes", origin)
         self.allowed_models = _require_list(data, "allowed_models", origin)
         self.allowed_effort = _require_list(data, "allowed_effort", origin)
-        # model alias -> tier name, inverted from `aliases`.
+        # model alias -> tier name, inverted from `platforms.claude.tiers`.
         self.model_to_tier = {}  # type: Dict[str, str]
-        for tier, model in self.aliases.items():
+        for tier, model in self.tiers.items():
             self.model_to_tier[str(model)] = str(tier)
 
     def class_for_phase(self, phase: str) -> Optional[str]:

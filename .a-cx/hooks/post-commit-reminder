@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# post-commit -- mixed-commit reminder.
+#
+# Lightweight, NON-BLOCKING guidance: after a commit lands, classify it with the
+# leak guard's shared matcher (`check_upstream_leak.py classify HEAD`) and, when
+# the commit MIXES A-CX-internal paths with contribution code, print a reminder
+# pointing at the "Commit Separation on acx/dev" rule in the upstream-pr
+# skill's references/upstream-fork-workflow.md. It
+# never blocks, rewrites, or unwinds the commit -- post-commit runs after the
+# commit already exists. It reuses the SAME guarded-path definition as the
+# pre-push leak guard and the /upstream-pr filter; it does not restate
+# the path list.
+#
+# Installed by /setup-repo on external-fork and detached repos alongside the leak
+# guard. Only relevant on those repos; a no-op everywhere the classify tool is
+# absent.
+set -u
+
+# Locate the classify-capable leak-guard script. Prefer the tracked copy in
+# .a-cx/bin/; fall back to the installed guard (detached repos keep the same
+# script at core.hooksPath/pre-push, or at core.hooksPath/check_upstream_leak.py
+# when pre-push is a shim chaining a Git LFS hook). Silent no-op if none is present.
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+classify_tool=""
+hooks_path="$(git config --get core.hooksPath 2>/dev/null || true)"
+hooks_dir=""
+if [ -n "$hooks_path" ]; then
+  case "$hooks_path" in
+    /*) hooks_dir="$hooks_path" ;;                # absolute
+    *)  hooks_dir="$repo_root/$hooks_path" ;;     # repo-relative
+  esac
+fi
+for cand in \
+  "$repo_root/.a-cx/bin/check_upstream_leak.py" \
+  "${hooks_dir:+$hooks_dir/check_upstream_leak.py}" \
+  "$repo_root/.a-cx/hooks/check_upstream_leak.py" \
+  "${hooks_dir:+$hooks_dir/pre-push}" \
+  "$repo_root/.a-cx/hooks/pre-push"; do
+  [ -n "$cand" ] && [ -f "$cand" ] || continue
+  grep -q 'acx-hook-chain' "$cand" 2>/dev/null && continue
+  classify_tool="$cand"; break
+done
+[ -n "$classify_tool" ] || exit 0
+
+python_bin="$(command -v python3 || command -v python || true)"
+[ -n "$python_bin" ] || exit 0
+
+# stderr is deliberately NOT discarded: the classifier prints one line per
+# `scm.external_paths` exclusion it applied, and this reminder is one
+# of the four consumers that must not swallow that relaxation. Command
+# substitution captures stdout only, so the parsed verdict below is unaffected.
+verdict="$("$python_bin" "$classify_tool" classify HEAD || true)"
+if [ "$verdict" = "mixed" ]; then
+  cat >&2 <<'EOF'
+
+  A-CX reminder: this commit mixes A-CX-internal paths with contribution code.
+  On acx/dev, config/tooling and upstream-bound code must never share a commit --
+  a mixed commit cannot be cleanly excluded from an upstream PR (/upstream-pr will
+  abort on it) nor pass the leak guard. Split it before opening an upstream PR:
+
+    git reset --soft HEAD^      # keep the changes staged, undo the commit
+    # then re-commit contribution paths and internal paths separately
+
+  See "Commit Separation on acx/dev" in the upstream-pr skill's
+  references/upstream-fork-workflow.md.
+
+EOF
+fi
+exit 0
