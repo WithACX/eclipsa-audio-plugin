@@ -47,6 +47,7 @@ void MixMonitorProcessor::prepareToPlay(double sampleRate,
   // Reset stats on playback start.
   rtData_.resetStats = true;
   rtData_.loudnessEBU128.update({});
+  rtData_.loudnessWarningDismissed = false;
 }
 
 void MixMonitorProcessor::processBlock(juce::AudioBuffer<float>& buffer,
@@ -93,4 +94,5 @@ void MixMonitorProcessor::valueTreePropertyChanged(
                         .getChannelSet();
   rtData_.resetStats = true;
   rtData_.loudnessEBU128.update({});
+  rtData_.loudnessWarningDismissed = false;
 }

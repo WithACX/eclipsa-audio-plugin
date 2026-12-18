@@ -97,3 +97,60 @@ TEST(LoudnessWarningTransition, dismissal_holds_until_recurrence) {
 TEST(LoudnessWarningTransition, stays_visible_while_warning) {
   EXPECT_TRUE(LoudnessWarningBanner::nextVisibility(true, true, true));
 }
+
+namespace {
+class LoudnessWarningDismissal : public ::testing::Test {
+ protected:
+  LoudnessWarningDismissal() : repo_(juce::ValueTree{"test"}) {
+    setIntegrated(-12.0f);
+  }
+
+  void setIntegrated(float lufs) {
+    data_.resetStats = false;
+    MeasureEBU128::LoudnessStats stats{};
+    stats.loudnessIntegrated = lufs;
+    data_.loudnessEBU128.update(stats);
+  }
+
+  static void clickClose(LoudnessWarningBanner& banner) {
+    for (juce::Component* child : banner.getChildren()) {
+      if (auto* button = dynamic_cast<juce::Button*>(child)) {
+        banner.buttonClicked(button);
+        return;
+      }
+    }
+    FAIL() << "close button not found";
+  }
+
+  const juce::ScopedJuceInitialiser_GUI juce_;
+  SpeakerMonitorData data_;
+  RoomSetupRepository repo_;
+};
+}  // namespace
+
+// A banner rebuilt with a reopened editor stays hidden after a dismissal.
+TEST_F(LoudnessWarningDismissal, survives_editor_recreation) {
+  {
+    LoudnessWarningBanner banner(data_, &repo_);
+    ASSERT_TRUE(banner.isVisible());
+    clickClose(banner);
+    EXPECT_FALSE(banner.isVisible());
+  }
+  LoudnessWarningBanner reopened(data_, &repo_);
+  EXPECT_FALSE(reopened.isVisible());
+}
+
+// Once the condition clears, a recurrence shows the banner again.
+TEST_F(LoudnessWarningDismissal, recurrence_after_clear_shows_again) {
+  {
+    LoudnessWarningBanner banner(data_, &repo_);
+    clickClose(banner);
+  }
+  setIntegrated(-20.0f);
+  {
+    LoudnessWarningBanner quiet(data_, &repo_);
+  }
+  setIntegrated(-12.0f);
+  LoudnessWarningBanner reopened(data_, &repo_);
+  EXPECT_TRUE(reopened.isVisible());
+}
